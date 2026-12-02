@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { Copy, Check, Send, ClipboardPaste, Trash2 } from 'lucide-react';
 import { TicketAssignment } from '@/core/domain/ticket.types';
 import { parseRawAssignment } from '@/core/parser/assignment.parser';
@@ -14,19 +14,35 @@ const QUICK_STATUSES = [
   'CERRADO EL DÍA DE HOY',
 ];
 
+const emptySubscribe = () => () => {};
+
+function useClientToday(): string {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Cancun' }),
+    () => ''
+  );
+}
+
 export default function TemplateGenerator() {
   const [rawInput, setRawInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const clientToday = useClientToday();
 
   const [ticket, setTicket] = useState<TicketAssignment>({
     proyecto: 'RT26 TH B1',
-    fecha: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Cancun' }),
+    fecha: '',
     folio: '',
     cr: '',
     ingeniero: 'NOLBERTO COTO',
     estatus: '',
     actividad: '',
   });
+
+  const effectiveTicket: TicketAssignment = {
+    ...ticket,
+    fecha: ticket.fecha || clientToday,
+  };
 
   const handlePasteAndParse = async () => {
     try {
@@ -54,7 +70,7 @@ export default function TemplateGenerator() {
     setTicket((prev) => ({ ...prev, [field]: value.toUpperCase() }));
   };
 
-  const generatedMessage = formatWhatsAppReport(ticket);
+  const generatedMessage = formatWhatsAppReport(effectiveTicket);
 
   const handleCopy = async () => {
     await navigator.clipboard.writeText(generatedMessage);
@@ -82,6 +98,7 @@ export default function TemplateGenerator() {
             setRawInput('');
             setTicket((prev) => ({
               ...prev,
+              fecha: '',
               folio: '',
               cr: '',
               estatus: '',
@@ -126,7 +143,7 @@ export default function TemplateGenerator() {
             <label className="block text-[11px] text-zinc-400 mb-1">PROYECTO</label>
             <input
               type="text"
-              value={ticket.proyecto}
+              value={effectiveTicket.proyecto}
               onChange={(e) => updateField('proyecto', e.target.value)}
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
             />
@@ -135,7 +152,7 @@ export default function TemplateGenerator() {
             <label className="block text-[11px] text-zinc-400 mb-1">FECHA</label>
             <input
               type="text"
-              value={ticket.fecha}
+              value={effectiveTicket.fecha}
               onChange={(e) => updateField('fecha', e.target.value)}
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
             />
@@ -147,7 +164,7 @@ export default function TemplateGenerator() {
             <label className="block text-[11px] text-zinc-400 mb-1">FOLIO</label>
             <input
               type="text"
-              value={ticket.folio}
+              value={effectiveTicket.folio}
               onChange={(e) => updateField('folio', e.target.value)}
               placeholder="SCTASK..."
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
@@ -157,7 +174,7 @@ export default function TemplateGenerator() {
             <label className="block text-[11px] text-zinc-400 mb-1">INGENIERO</label>
             <input
               type="text"
-              value={ticket.ingeniero}
+              value={effectiveTicket.ingeniero}
               onChange={(e) => updateField('ingeniero', e.target.value)}
               className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
             />
@@ -168,7 +185,7 @@ export default function TemplateGenerator() {
           <label className="block text-[11px] text-zinc-400 mb-1">CR / SUCURSAL</label>
           <input
             type="text"
-            value={ticket.cr}
+            value={effectiveTicket.cr}
             onChange={(e) => updateField('cr', e.target.value)}
             placeholder="5762 CANCUN PLAZA PORTALES"
             className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
@@ -181,7 +198,7 @@ export default function TemplateGenerator() {
           </label>
           <input
             type="text"
-            value={ticket.actividad || ''}
+            value={effectiveTicket.actividad || ''}
             onChange={(e) => updateField('actividad', e.target.value)}
             placeholder="NOMBRE DEL USUARIO"
             className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
@@ -195,7 +212,7 @@ export default function TemplateGenerator() {
           </label>
           <textarea
             rows={2}
-            value={ticket.estatus}
+            value={effectiveTicket.estatus}
             onChange={(e) => updateField('estatus', e.target.value)}
             placeholder="ESCRIBE EL ESTATUS AQUÍ..."
             className="w-full rounded-lg bg-zinc-950 border border-emerald-500/40 px-2.5 py-2 text-xs font-medium uppercase focus:outline-none focus:border-emerald-400"
