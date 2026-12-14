@@ -30,7 +30,7 @@ export default function TemplateGenerator() {
   const clientToday = useClientToday();
 
   const [ticket, setTicket] = useState<TicketAssignment>({
-    proyecto: 'RT26 TH B1',
+    proyecto: '',
     fecha: '',
     folio: '',
     cr: '',
