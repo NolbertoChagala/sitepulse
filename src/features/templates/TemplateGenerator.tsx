@@ -2,9 +2,9 @@
 
 import React, { useState, useSyncExternalStore } from 'react';
 import { Copy, Check, Send, ClipboardPaste, Trash2 } from 'lucide-react';
-import { TicketAssignment } from '@/core/domain/ticket.types';
-import { parseRawAssignment } from '@/core/parser/assignment.parser';
-import { formatWhatsAppReport } from '@/core/adapters/whatsapp.adapter';
+import { TicketAssignment } from '@/features/templates/domain/ticket.types';
+import { parseRawAssignment } from '@/features/templates/parser/assignment.parser';
+import { formatWhatsAppReport } from '@/features/templates/adapters/whatsapp.adapter';
 
 const QUICK_STATUSES = [
   'EN TRÁNSITO A SITIO',
