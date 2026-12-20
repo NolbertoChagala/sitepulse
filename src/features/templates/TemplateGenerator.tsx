@@ -1,10 +1,23 @@
 'use client';
 
-import React, { useState, useSyncExternalStore } from 'react';
-import { Copy, Check, Send, ClipboardPaste, Trash2 } from 'lucide-react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import {
+  Copy,
+  Check,
+  Send,
+  ClipboardPaste,
+  Trash2,
+  MapPin,
+  ExternalLink,
+  FileText,
+  Loader2,
+} from 'lucide-react';
 import { TicketAssignment } from '@/features/templates/domain/ticket.types';
 import { parseRawAssignment } from '@/features/templates/parser/assignment.parser';
 import { formatWhatsAppReport } from '@/features/templates/adapters/whatsapp.adapter';
+import { getBranchByCrCode } from '@/features/branches/branch.service';
+import type { Branch } from '@/features/branches/branch.types';
 
 const QUICK_STATUSES = [
   'EN TRÁNSITO A SITIO',
@@ -24,6 +37,16 @@ function useClientToday(): string {
   );
 }
 
+/**
+ * Extrae el primer bloque de código CR desde una cadena como
+ * "5762 CANCUN PLAZA PORTALES" o "CR 1840 PLAYA DEL CARMEN".
+ */
+function extractCrCode(crText: string): string {
+  const cleaned = crText.trim().toUpperCase().replace(/^CR\s+/, '');
+  const match = cleaned.match(/^([A-Z0-9-]+)/);
+  return match ? match[1] : '';
+}
+
 export default function TemplateGenerator() {
   const [rawInput, setRawInput] = useState('');
   const [copied, setCopied] = useState(false);
@@ -39,10 +62,55 @@ export default function TemplateGenerator() {
     actividad: '',
   });
 
+  const [matchedBranch, setMatchedBranch] = useState<Branch | null>(null);
+  const [branchLookupLoading, setBranchLookupLoading] = useState(false);
+  const [searchedCr, setSearchedCr] = useState('');
+
   const effectiveTicket: TicketAssignment = {
     ...ticket,
     fecha: ticket.fecha || clientToday,
   };
+
+  const detectedCrCode = extractCrCode(effectiveTicket.cr);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!detectedCrCode) {
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      if (isMounted) setBranchLookupLoading(true);
+      try {
+        const result = await getBranchByCrCode(detectedCrCode);
+        if (isMounted) {
+          setMatchedBranch(result);
+          setSearchedCr(detectedCrCode);
+        }
+      } catch {
+        if (isMounted) {
+          setMatchedBranch(null);
+          setSearchedCr(detectedCrCode);
+        }
+      } finally {
+        if (isMounted) setBranchLookupLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, [detectedCrCode]);
+
+  const activeBranch =
+    detectedCrCode && searchedCr === detectedCrCode ? matchedBranch : null;
+  const showNotFound =
+    Boolean(detectedCrCode) &&
+    !branchLookupLoading &&
+    searchedCr === detectedCrCode &&
+    !matchedBranch;
 
   const handlePasteAndParse = async () => {
     try {
@@ -96,6 +164,8 @@ export default function TemplateGenerator() {
           type="button"
           onClick={() => {
             setRawInput('');
+            setMatchedBranch(null);
+            setSearchedCr('');
             setTicket((prev) => ({
               ...prev,
               fecha: '',
@@ -181,15 +251,73 @@ export default function TemplateGenerator() {
           </div>
         </div>
 
-        <div>
-          <label className="block text-[11px] text-zinc-400 mb-1">CR / SUCURSAL</label>
-          <input
-            type="text"
-            value={effectiveTicket.cr}
-            onChange={(e) => updateField('cr', e.target.value)}
-            placeholder="5762 CANCUN PLAZA PORTALES"
-            className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
-          />
+        <div className="space-y-2">
+          <div>
+            <label className="block text-[11px] text-zinc-400 mb-1">
+              CR / SUCURSAL
+            </label>
+            <input
+              type="text"
+              value={effectiveTicket.cr}
+              onChange={(e) => updateField('cr', e.target.value)}
+              placeholder="5762 CANCUN PLAZA PORTALES"
+              className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-xs font-medium uppercase"
+            />
+          </div>
+
+          {/* Lookup automático de sucursal en Supabase */}
+          {detectedCrCode && branchLookupLoading && (
+            <div className="flex items-center gap-2 text-[11px] text-zinc-400 px-1">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              Buscando CR {detectedCrCode} en el directorio...
+            </div>
+          )}
+
+          {activeBranch && (
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold text-emerald-400">
+                    CR {activeBranch.cr_code} · {activeBranch.client}
+                  </p>
+                  <p className="text-xs text-zinc-200 leading-snug">
+                    {activeBranch.name} ({activeBranch.city})
+                  </p>
+                </div>
+                <a
+                  href={activeBranch.maps_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-white transition"
+                >
+                  <MapPin className="w-3 h-3" />
+                  Maps
+                  <ExternalLink className="w-2.5 h-2.5 opacity-80" />
+                </a>
+              </div>
+
+              {activeBranch.access_notes && (
+                <div className="flex items-start gap-1.5 rounded-lg bg-zinc-950/70 border border-zinc-800/80 p-2">
+                  <FileText className="w-3 h-3 text-amber-400 shrink-0 mt-0.5" />
+                  <p className="text-[11px] text-zinc-300 leading-relaxed">
+                    {activeBranch.access_notes}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {showNotFound && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-[11px] text-zinc-400">
+              <span>CR {detectedCrCode} no está registrado aún.</span>
+              <Link
+                href="/sucursales"
+                className="font-semibold text-emerald-400 hover:text-emerald-300 shrink-0"
+              >
+                Agregar en Sucursales
+              </Link>
+            </div>
+          )}
         </div>
 
         <div>

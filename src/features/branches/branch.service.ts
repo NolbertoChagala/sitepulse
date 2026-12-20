@@ -15,6 +15,25 @@ export async function listBranches(): Promise<Branch[]> {
   return data ?? [];
 }
 
+export async function getBranchByCrCode(crCode: string): Promise<Branch | null> {
+  const normalized = crCode.trim().toUpperCase();
+  if (!normalized) return null;
+
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('branches')
+    .select('*')
+    .eq('cr_code', normalized)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Error al buscar CR ${normalized}: ${error.message}`);
+  }
+
+  return data;
+}
+
+
 export async function createBranch(values: BranchFormValues): Promise<Branch> {
   const supabase = createClient();
   const {
