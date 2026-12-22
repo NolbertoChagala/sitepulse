@@ -12,11 +12,13 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  BookmarkPlus,
 } from 'lucide-react';
 import { TicketAssignment } from '@/features/templates/domain/ticket.types';
 import { parseRawAssignment } from '@/features/templates/parser/assignment.parser';
 import { formatWhatsAppReport } from '@/features/templates/adapters/whatsapp.adapter';
 import { getBranchByCrCode } from '@/features/branches/branch.service';
+import { createServiceTicket } from '@/features/tickets/ticket.service';
 import type { Branch } from '@/features/branches/branch.types';
 
 const QUICK_STATUSES = [
@@ -50,6 +52,9 @@ function extractCrCode(crText: string): string {
 export default function TemplateGenerator() {
   const [rawInput, setRawInput] = useState('');
   const [copied, setCopied] = useState(false);
+  const [savingTicket, setSavingTicket] = useState(false);
+  const [savedTicketOk, setSavedTicketOk] = useState(false);
+  const [saveTicketError, setSaveTicketError] = useState<string | null>(null);
   const clientToday = useClientToday();
 
   const [ticket, setTicket] = useState<TicketAssignment>({
@@ -151,6 +156,46 @@ export default function TemplateGenerator() {
     window.open(`https://wa.me/?text=${encoded}`, '_blank');
   };
 
+  const handleSaveToBitacora = async () => {
+    if (!effectiveTicket.folio.trim() || !effectiveTicket.cr.trim()) {
+      setSaveTicketError('Ingresa al menos FOLIO y CR para guardar en bitácora.');
+      return;
+    }
+
+    try {
+      setSavingTicket(true);
+      setSaveTicketError(null);
+      await createServiceTicket({
+        branch_id: activeBranch?.id ?? null,
+        project: effectiveTicket.proyecto,
+        folio: effectiveTicket.folio,
+        cr_raw: effectiveTicket.cr,
+        activity: effectiveTicket.actividad || null,
+        equipment_meta: {
+          mb: effectiveTicket.mb,
+          equipo: effectiveTicket.equipo,
+          marca: effectiveTicket.marca,
+          modelo: effectiveTicket.modelo,
+          serie: effectiveTicket.serie,
+          siaf: effectiveTicket.siaf,
+          direccion: effectiveTicket.direccion,
+          horaCita: effectiveTicket.horaCita,
+        },
+        current_status: effectiveTicket.estatus,
+        service_date: effectiveTicket.fecha || undefined,
+        start_sla_timer: true,
+      });
+      setSavedTicketOk(true);
+      setTimeout(() => setSavedTicketOk(false), 3000);
+    } catch (err) {
+      setSaveTicketError(
+        err instanceof Error ? err.message : 'No se pudo guardar en bitácora.'
+      );
+    } finally {
+      setSavingTicket(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 p-4 pb-24 max-w-md mx-auto space-y-5">
       <header className="flex items-center justify-between border-b border-zinc-800 pb-3">
@@ -166,6 +211,8 @@ export default function TemplateGenerator() {
             setRawInput('');
             setMatchedBranch(null);
             setSearchedCr('');
+            setSaveTicketError(null);
+            setSavedTicketOk(false);
             setTicket((prev) => ({
               ...prev,
               fecha: '',
@@ -397,6 +444,36 @@ export default function TemplateGenerator() {
             ABRIR WHATSAPP
           </button>
         </div>
+
+        {saveTicketError && (
+          <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-3 py-2 text-xs text-red-400">
+            {saveTicketError}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={handleSaveToBitacora}
+          disabled={savingTicket}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-emerald-500/40 py-3 text-xs font-bold text-emerald-300 transition active:scale-95 disabled:opacity-60"
+        >
+          {savingTicket ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              GUARDANDO EN BITÁCORA...
+            </>
+          ) : savedTicketOk ? (
+            <>
+              <Check className="w-4 h-4 text-emerald-400" />
+              ¡GUARDADO EN BITÁCORA!
+            </>
+          ) : (
+            <>
+              <BookmarkPlus className="w-4 h-4" />
+              GUARDAR EN BITÁCORA (INICIAR SLA)
+            </>
+          )}
+        </button>
       </section>
     </div>
   );
